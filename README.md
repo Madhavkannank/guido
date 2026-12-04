@@ -10,37 +10,26 @@ pinned: false
 
 #  GUIDO — Multi-Omics Disease Risk Modeling System
 
-A **production-ready, LLM-guided multi-omics disease risk pipeline** with a full React UI.
+A **research-use-only (RUO) multi-omics risk-modeling prototype** with a React UI. It is not approved or validated for clinical decision-making, diagnosis, prognosis, or treatment selection.
 
--  XGBoost performs statistical risk prediction across 13 TCGA cancer cohorts
--  Groq LLM performs structured, abstract-grounded biological reasoning
+-  Experimental XGBoost and survival-analysis pipelines for transcriptomic cohort research
+-  Optional Groq-based literature evidence summaries using retrieved PubMed abstracts
 -  SHAP biomarker analysis with stability scoring across CV folds
 -  React + Vite frontend served directly from the FastAPI container
--  Single-container Docker deployment (API + UI on one port)
--  No hallucinations — LLM receives only provided PubMed abstracts
--  No statistical shortcuts — gate check enforces model vs. baseline comparison
+-  Docker and cloud deployment configurations are provided, but are not evidence of production readiness
+-  Model metrics and clinical interpretation require independent, endpoint-specific validation
 
 ---
 
-##  Trained Model Performance
+##  Performance Evidence (Unverified)
 
-All models trained on real TCGA data via UCSC Xena:
+The performance figures previously listed here could not be reconciled to a complete, reproducible evaluation record for every cohort and have been removed. Treat metrics in the dashboard and committed result artifacts as reported values, not independently verified clinical evidence.
 
-| Cancer | TCGA Project | Val AUROC | Test AUROC | Train N |
-|--------|-------------|-----------|------------|---------|
-| Breast | TCGA-BRCA | 1.000 | 1.000 | 852 |
-| Lung Adenocarcinoma | TCGA-LUAD | 1.000 | 1.000 | 403 |
-| Lung Squamous | TCGA-LUSC | 1.000 | 1.000 | 387 |
-| Kidney Clear Cell | TCGA-KIRC | 1.000 | 1.000 | 424 |
-| Kidney Papillary | TCGA-KIRP | 1.000 | 1.000 | 226 |
-| Colon Adenocarcinoma | TCGA-COAD | 0.996 | 1.000 | 230 |
-| Glioblastoma | TCGA-GBM | 1.000 | 1.000 | 120 |
-| Kidney Chromophobe | TCGA-KICH | 1.000 | 1.000 | 63 |
-| Liver | TCGA-LIHC | 1.000 | 0.993 | 296 |
-| LGG, SKCM, PAAD, PRAD | (see results/) | — | — | — |
+- One retrieved [BRCA clinical evaluation artifact](results/TCGA-BRCA/evaluation_clinical.json) reports 847 training samples, validation AUROC 0.9986, and test AUROC 0.9993. These are artifact-reported results, not independently reproduced here; the previously published README table listed a different training count (852).
+- The dashboard contains a separate set of hard-coded model and external-cohort metrics. Its GSE31210 cohort is listed as 226 patients in one location, while the risk-stratification counts total 158 ([dashboard data](ui/src/data/dashboardData.js)).
+- The [scientific audit](docs/SCIENTIFIC_AUDIT.md) documents prior external-cohort contamination and preprocessing leakage concerns. Any current performance claim needs a dated report that identifies the model artifact, endpoint, label construction, split, cohort, and exclusion counts.
 
-> Models stored as `models_artifacts/TCGA-{PROJECT}/xgboost_clinical_model.joblib`  
-> Each artifact is a dict: `{model: XGBClassifier, scaler: StandardScaler, features: [...]}`
+Model and result artifacts are stored under `models_artifacts/` and `results/`; many are tracked with Git LFS. Cohort directories, model artifacts, and an API-accepted cohort ID do not by themselves establish that a valid clinical model or evaluation is available for that cohort.
 
 ---
 
@@ -124,12 +113,12 @@ guido/
     .env.production           # VITE_API_BASE= (empty  relative URLs in Docker)
     .env.example
 
- models_artifacts/             # Trained .joblib files (gitignored)
+ models_artifacts/             # Model artifacts; tracked with Git LFS
     TCGA-{PROJECT}/
         xgboost_clinical_model.joblib
         xgboost_clinical_summary.json
 
- results/                      # Per-project results (gitignored)
+ results/                      # Per-project result artifacts; tracked with Git LFS
     TCGA-{PROJECT}/
         stability_scores.json
         stable_biomarkers.csv
@@ -151,7 +140,7 @@ guido/
 ### 1. Clone & set up environment
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/guido.git
+git clone https://github.com/Madhavkannank/guido.git
 cd guido
 cp .env.example .env
 ```
@@ -199,9 +188,9 @@ http://localhost:8000/docs
 
 ---
 
-##  Docker (Production)
+##  Containerized Run (Research Only)
 
-Single command — builds the React UI, bundles it into the FastAPI container, serves everything on port 8000:
+The Compose configuration builds the React UI and FastAPI container. This is a deployment mechanism, not a production-readiness or clinical-validation claim:
 
 ```bash
 docker compose up --build
@@ -210,7 +199,7 @@ docker compose up --build
 - **App (UI + API)**  http://localhost:8000
 - **MLflow**  http://localhost:5000
 
-Secrets are injected at runtime via `env_file: .env` — **never baked into the image**.
+Configure secrets for local use through the environment file; do not commit real credentials. Review the container configuration and secret handling before deploying outside a local development environment.
 
 ### Environment variables
 
@@ -227,9 +216,9 @@ RANDOM_SEED=42
 
 ---
 
-##  Free Deployment (Hugging Face Spaces)
+##  Deployment Targets (Not Validated)
 
-Free forever — 16GB RAM, Docker supported, no credit card.
+Hugging Face Spaces and Render deployment notes are provided as starting points. Availability, resource limits, pricing, and suitability can change; confirm current provider terms and perform a deployment review before use.
 
 1. Create Space at [huggingface.co/spaces](https://huggingface.co/spaces)  Docker  Public
 2. Set Space secrets: `GROQ_API_KEY`, `ENTREZ_EMAIL`, `PORT=7860`
@@ -239,7 +228,7 @@ Free forever — 16GB RAM, Docker supported, no credit card.
    git push hf main
    ```
 
-### Render (~$7/month)
+### Render
 
 1. New Web Service  Docker  connect GitHub repo
 2. Set env vars in dashboard
@@ -263,24 +252,11 @@ Free forever — 16GB RAM, Docker supported, no credit card.
 
 ---
 
-##  10-Stage Biomedical AI Audit
+##  Biomedical Audit Pipeline (Not a Safety Certification)
 
-Runs automatically on every `/api/ui/predict` call:
+The API invokes the audit pipeline on UI predictions. The implementation computes a feature/sample ratio and flags selected biomarkers with stability below 0.5, then asks Groq to produce a structured audit report. Other audit text is model-generated, not a set of independently executed deterministic gates. Its verdict is not regulatory approval, clinical validation, or a deployment safety gate. If the audit raises an error, the API can return a static fallback report instead.
 
-| Stage | Check | Pass Condition |
-|-------|-------|----------------|
-| 1 | Data quality | train_n  100 |
-| 2 | Feature selection | SHAP-based, stability  3 folds |
-| 3 | Model performance | Val AUROC  0.75 |
-| 4 | Biomarker stability |  50% of top biomarkers stable |
-| 5 | Literature evidence | PubMed abstracts retrieved |
-| 6 | LLM evidence scoring | BCS computed |
-| 7 | Adversarial check | Vulnerability scored |
-| 8 | SHAP consistency | Feature importances non-zero |
-| 9 | Reproducibility | Fixed seed + pinned deps |
-| 10 | Deployment safety | Non-root Docker, healthcheck |
-
-**Verdict:** `APPROVED` / `CONDITIONALLY_APPROVED` / `REJECTED`
+The report may contain `APPROVED`, `CONDITIONALLY_APPROVED`, or `REJECTED`; these are application outputs, not institutional or regulatory approvals.
 
 ---
 
@@ -294,17 +270,16 @@ BCS = S  ((E_raw - 1) / 4)  (1 - V)
 - **E_raw** = Evidence strength (1–5) from LLM-graded PubMed abstracts
 - **V** = Adversarial vulnerability  [0, 1]
 
- BCS  0.30  high-confidence biomarker
+The BCS is an experimental scoring heuristic and is not a clinically validated biomarker qualification.
 
 ---
 
-##  LLM Safety Constraints
+##  LLM and Fallback Limitations
 
-- LLM receives **only provided PubMed abstracts** — no prior knowledge used
-- System prompt explicitly forbids extrapolation beyond provided text
-- Strict JSON output schema (max 3 retries with validation)
-- Adversarial mode independently scores falsifiability
-- **LLM never makes predictions** — only explains ML model outputs
+- Prompts instruct the LLM to ground evidence summaries in retrieved PubMed abstracts, but prompting and JSON parsing do not guarantee factual correctness or prevent hallucinations.
+- The LLM is used for generated evidence/audit commentary; the primary prediction is computed by the model pipeline.
+- The API also contains static fallback reports with hard-coded performance, biomarker, and clinical-guidance text. A fallback response is not individualized evidence and must not be interpreted as patient-specific advice.
+- GUIDO is research-use-only. Do not use risk scores, generated commentary, or fallback content to guide diagnosis or treatment.
 
 ---
 
@@ -312,36 +287,24 @@ BCS = S  ((E_raw - 1) / 4)  (1 - V)
 
 | Step | Script | Description |
 |------|--------|-------------|
-| 1 | `xena_acquisition.py` | Download TCGA RNA-seq from UCSC Xena |
-| 2 | `splitter.py` | Stratified train/val/test split |
-| 3 | `train_with_clinical.py` | XGBoost + StandardScaler + stability scoring |
-| 4 | `shap_runner.py` | CV-SHAP  stable biomarkers ( 3 folds) |
-| 5 | `pubmed_retrieval.py` | Abstract retrieval via NCBI Entrez |
-| 6 | `groq_validator.py` | Evidence scoring + adversarial falsification |
-| 7 | `confidence_scoring.py` | BCS computation |
-| 8 | `cross_cohort.py` | ΔAUROC + bootstrap CI |
-| 9 | `app.py` | FastAPI REST + React UI serving |
-| 10 | Dockerfile | Multi-stage build  single container |
+| 1 | `download_xena_cohorts.py`, `retrain_fixed.py` | Acquire and prepare cohort expression/outcome data |
+| 2 | `retrain_fixed.py` | Define PFI/OS endpoint and landmark labels; deduplicate and split samples |
+| 3 | `src/models/primary_model.py` | Fit baseline and primary classifiers; compare validation AUROC |
+| 4 | `src/shap_analysis/shap_runner.py` | Estimate feature importance/stability |
+| 5 | `src/literature/pubmed_retrieval.py` | Retrieve literature abstracts |
+| 6 | `src/llm/groq_validator.py` | Generate evidence and adversarial-review outputs |
+| 7 | `src/models/confidence_scoring.py` | Compute experimental BCS values |
+| 8 | `src/validation/` | Cross-cohort and survival-analysis evaluation code |
+| 9 | `src/api/app.py` | FastAPI endpoints and optional built-UI serving |
+| 10 | `Dockerfile`, `docker-compose.yml` | Container build and local orchestration |
+
+The primary-model gate compares validation AUROC with baseline results. A failed gate does not stop the pipeline: `src/api/pipeline.py` fits and saves an ElasticNet fallback, so the gate should not be described as a release or deployment blocker.
 
 ---
 
-##  Supported Cancer Cohorts
+##  Cohort and Model Availability
 
-| Project ID | Cancer Type |
-|------------|------------|
-| TCGA-BRCA | Breast Cancer |
-| TCGA-LUAD | Lung Adenocarcinoma |
-| TCGA-LUSC | Lung Squamous Cell Carcinoma |
-| TCGA-KIRC | Kidney Clear Cell Carcinoma |
-| TCGA-KIRP | Kidney Papillary Carcinoma |
-| TCGA-KICH | Kidney Chromophobe |
-| TCGA-COAD | Colon Adenocarcinoma |
-| TCGA-LGG | Brain Lower Grade Glioma |
-| TCGA-GBM | Glioblastoma Multiforme |
-| TCGA-LIHC | Liver Hepatocellular Carcinoma |
-| TCGA-PAAD | Pancreatic Adenocarcinoma |
-| TCGA-SKCM | Skin Cutaneous Melanoma |
-| TCGA-PRAD | Prostate Adenocarcinoma |
+The API recognizes multiple TCGA cohort identifiers, but prediction requires a valid clinical model artifact for the requested cohort or an applicable configured fallback model. Some cohorts named in the older performance table had no matching cohort-specific clinical model and evaluation file in the checked repository revision. A recognized cohort ID is not a guarantee of model availability or validated performance; the API may return `404` when no valid model is found.
 
 ---
 
@@ -358,6 +321,6 @@ pytest tests/ -v
 - **Never commit `.env`** — it is gitignored
 - Copy `.env.example`  `.env` and fill in real values
 - In Docker, secrets are injected at runtime via `env_file:` — not baked into image
-- `models_artifacts/` and `data/` are gitignored (large files, use Docker volumes)
+- Model and result artifacts are tracked using Git LFS; bulk source data and generated runtime data are managed separately. Check `.gitignore` and `.gitattributes` before adding files.
 - Rotate your `GROQ_API_KEY` at [console.groq.com](https://console.groq.com) if ever exposed
 #
