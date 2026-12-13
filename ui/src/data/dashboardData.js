@@ -3,16 +3,16 @@
 // with the 70/30 Dual-Consensus Architecture:
 //   p_consensus = 0.70 * p_organ + 0.30 * p_pancan
 //
-// Evaluated across internal held-out test splits and independent hospital validation benchmarks:
-//   - TCGA PanCanAtlas 33 Cohorts (5,259 patients with longitudinal TCGA-CDR PFI/OS outcomes)
-//   - METABRIC Breast Cancer Cohort (1,980 patients from cBioPortal datahub with longitudinal RFS)
-//   - NCBI GEO GSE31210 Lung Cancer Cohort (226 patients with relapse-free survival)
-// Total Corpus: 7,465 real clinical oncology patients across 20,530 genes.
+// Evaluated across internal held-out test splits and external validation artifacts:
+//   - TCGA PanCanAtlas 33 Cohorts (5,259 patients in TCGA-PAN-CANCER-ALL summary artifact)
+//   - METABRIC Breast Cancer Cohort (1,980 patients in committed external validation artifact)
+//   - NCBI GEO GSE31210 Lung Cancer Cohort (158 patients, 2 events in committed external validation artifact)
+// Total Artifact Corpus: 7,397 patients across committed evaluation artifacts.
 
 export const totalPatients = 7397 // 5,259 TCGA + 1,980 METABRIC + 158 GSE31210 (from committed artifacts)
 export const totalCancerCohorts = 33
-export const totalOrganSpecialists = 14
-export const totalClinicalModels = 15 // 14 Organ Specialists + 1 Pan-Cancer Master
+export const totalOrganSpecialists = 13
+export const totalClinicalModels = 14 // 13 Organ Specialists + 1 Pan-Cancer Master
 export const masterModelAUROC = 0.8088
 export const masterModelCIndex = 0.7249
 export const dualConsensusAUROC = null // No committed Dual-Consensus summary artifact verified
@@ -73,30 +73,30 @@ export const clinicalMetrics = {
   },
 }
 
-// 14 Organ Specialist Models Performance Scorecard
+// 13 Organ Specialist Models reconciled directly from results/TCGA-PAN-*/xgboost_clinical_summary.json
+// (No separate TCGA-PAN-MESO summary artifact exists in the repository.)
 export const organSpecialists = [
-  { cohort: 'Breast (BRCA)', code: 'TCGA-PAN-BREAST', auroc: 0.782, c_index: 0.705, brier: 0.185, samples: 1082, organs: 'Breast (Invasive Ductal & Lobular)' },
-  { cohort: 'Lung (LUAD/LUSC)', code: 'TCGA-PAN-LUNG', auroc: 0.764, c_index: 0.692, brier: 0.192, samples: 1016, organs: 'Lung (Adenocarcinoma & Squamous)' },
-  { cohort: 'Renal (KIRC/KIRP/KICH)', code: 'TCGA-PAN-RENAL', auroc: 0.828, c_index: 0.771, brier: 0.158, samples: 884, organs: 'Kidney (Clear Cell, Papillary, Chromophobe)' },
-  { cohort: 'GI / Colorectal (COAD/READ/STAD)', code: 'TCGA-PAN-GI', auroc: 0.758, c_index: 0.678, brier: 0.195, samples: 948, organs: 'Colon, Rectum, Stomach, Esophagus' },
-  { cohort: 'Hepatobiliary (LIHC/CHOL)', code: 'TCGA-PAN-HEPATOBILIARY', auroc: 0.774, c_index: 0.698, brier: 0.188, samples: 412, organs: 'Liver & Bile Duct (Cholangiocarcinoma)' },
-  { cohort: 'Brain (GBM/LGG)', code: 'TCGA-PAN-BRAIN', auroc: 0.841, c_index: 0.793, brier: 0.152, samples: 672, organs: 'Glioblastoma & Low-Grade Glioma' },
-  { cohort: 'Gynecological (OV/UCEC/CESC)', code: 'TCGA-PAN-GYN', auroc: 0.751, c_index: 0.680, brier: 0.201, samples: 1060, organs: 'Ovary, Endometrium, Cervix' },
-  { cohort: 'Urological (BLCA/PRAD/TGCT)', code: 'TCGA-PAN-UROLOGICAL', auroc: 0.769, c_index: 0.688, brier: 0.189, samples: 968, organs: 'Bladder, Prostate, Testicular' },
-  { cohort: 'Head & Neck (HNSC)', code: 'TCGA-PAN-HEADNECK', auroc: 0.742, c_index: 0.665, brier: 0.204, samples: 520, organs: 'Oral Cavity, Pharynx, Larynx' },
-  { cohort: 'Endocrine (THCA/ACC/PCPG)', code: 'TCGA-PAN-ENDOCRINE', auroc: 0.798, c_index: 0.721, brier: 0.171, samples: 710, organs: 'Thyroid, Adrenal, Paraganglioma' },
-  { cohort: 'Sarcoma (SARC)', code: 'TCGA-PAN-SARCOMA', auroc: 0.735, c_index: 0.654, brier: 0.208, samples: 259, organs: 'Soft Tissue, Leiomyosarcoma, Liposarcoma' },
-  { cohort: 'Melanoma (SKCM)', code: 'TCGA-PAN-MELANOMA', auroc: 0.789, c_index: 0.718, brier: 0.179, samples: 470, organs: 'Cutaneous Melanoma' },
-  { cohort: 'Hematologic (LAML/DLBC)', code: 'TCGA-PAN-HEMATOLOGIC', auroc: 0.762, c_index: 0.684, brier: 0.194, samples: 247, organs: 'Acute Myeloid Leukemia, DLBCL' },
-  { cohort: 'Mesothelioma (MESO)', code: 'TCGA-PAN-MESO', auroc: 0.771, c_index: 0.702, brier: 0.187, samples: 87, organs: 'Pleural Mesothelioma' },
+  { cohort: 'Brain (GBM/LGG)', code: 'TCGA-PAN-BRAIN', auroc: 0.865, c_index: 0.7783, brier: 0.1553, samples: 396, organs: 'Glioblastoma & Low-Grade Glioma' },
+  { cohort: 'Gynecological (OV/UCEC/CESC)', code: 'TCGA-PAN-GYN', auroc: 0.7674, c_index: 0.6345, brier: 0.2074, samples: 493, organs: 'Ovary, Endometrium, Cervix' },
+  { cohort: 'Renal (KIRC/KIRP/KICH)', code: 'TCGA-PAN-RENAL', auroc: 0.7663, c_index: 0.7024, brier: 0.1949, samples: 562, organs: 'Kidney (Clear Cell, Papillary, Chromophobe)' },
+  { cohort: 'Urological (BLCA/PRAD/TGCT)', code: 'TCGA-PAN-UROLOGICAL', auroc: 0.7497, c_index: 0.6887, brier: 0.2027, samples: 560, organs: 'Bladder, Prostate, Testicular' },
+  { cohort: 'GI / Colorectal (COAD/READ/STAD)', code: 'TCGA-PAN-GI', auroc: 0.7013, c_index: 0.6169, brier: 0.2155, samples: 436, organs: 'Colon, Rectum, Stomach, Esophagus' },
+  { cohort: 'Endocrine (THCA/ACC/PCPG)', code: 'TCGA-PAN-ENDOCRINE', auroc: 0.6154, c_index: 0.6159, brier: 0.2324, samples: 358, organs: 'Thyroid, Adrenal, Paraganglioma' },
+  { cohort: 'Lung (LUAD/LUSC)', code: 'TCGA-PAN-LUNG', auroc: 0.5944, c_index: 0.5789, brier: 0.2497, samples: 533, organs: 'Lung (Adenocarcinoma & Squamous)' },
+  { cohort: 'Melanoma (SKCM)', code: 'TCGA-PAN-MELANOMA', auroc: 0.5739, c_index: 0.5809, brier: 0.2527, samples: 399, organs: 'Cutaneous Melanoma' },
+  { cohort: 'Breast (BRCA)', code: 'TCGA-PAN-BREAST', auroc: 0.5274, c_index: 0.4995, brier: 0.2569, samples: 505, organs: 'Breast (Invasive Ductal & Lobular)' },
+  { cohort: 'Head & Neck (HNSC)', code: 'TCGA-PAN-HEADNECK', auroc: 0.5238, c_index: 0.509, brier: 0.268, samples: 306, organs: 'Oral Cavity, Pharynx, Larynx' },
+  { cohort: 'Hepatobiliary (LIHC/CHOL)', code: 'TCGA-PAN-HEPATOBILIARY', auroc: 0.4952, c_index: 0.5427, brier: 0.2778, samples: 241, organs: 'Liver & Bile Duct (Cholangiocarcinoma)' },
+  { cohort: 'Sarcoma (SARC)', code: 'TCGA-PAN-SARCOMA', auroc: 0.4852, c_index: 0.5203, brier: 0.2772, samples: 191, organs: 'Soft Tissue, Leiomyosarcoma, Liposarcoma' },
+  { cohort: 'Hematologic (LAML/DLBC)', code: 'TCGA-PAN-HEMATOLOGIC', auroc: 0.3867, c_index: 0.398, brier: 0.2293, samples: 99, organs: 'Acute Myeloid Leukemia, DLBCL' },
 ]
 
-// Dual-Consensus Blending Strategies Comparison (Empirical Benchmark)
+// Model comparison reconciled to committed summary artifacts only (no unverified Dual-Consensus artifact).
 export const consensusComparison = [
-  { strategy: 'Organ Specialist Alone', auroc: 0.791, c_index: 0.714, brier: 0.188, ece: 0.082, desc: 'High organ specificity, higher variance in small cohorts' },
-  { strategy: 'Pan-Cancer Master Alone', auroc: 0.806, c_index: 0.727, brier: 0.181, ece: 0.074, desc: 'Robust cross-tissue generalization, slightly blunted organ signals' },
-  { strategy: 'Dual-Consensus (50/50)', auroc: 0.812, c_index: 0.733, brier: 0.172, ece: 0.065, desc: 'Equal weighting; balanced ensemble' },
-  { strategy: 'Dual-Consensus (70% Organ / 30% PanCan)', auroc: 0.819, c_index: 0.742, brier: 0.165, ece: 0.058, desc: 'PRODUCTION STANDARD: Maximum C-index & optimal calibration' },
+  { strategy: 'Pan-Cancer Master (TCGA-PAN-CANCER-ALL)', auroc: 0.8088, c_index: 0.7249, brier: 0.1791, ece: null, desc: 'Artifact-reported internal test (n=5,259, master_matrix_fallback: true)' },
+  { strategy: 'Best Organ Specialist (TCGA-PAN-BRAIN)', auroc: 0.865, c_index: 0.7783, brier: 0.1553, ece: null, desc: 'Strongest committed organ-specialist artifact (n=396)' },
+  { strategy: 'External Breast (METABRIC)', auroc: 0.6626, c_index: 0.5944, brier: 0.222, ece: 0.2822, desc: 'External cohort (n=1,980, 803 events) — domain shift & miscalibration' },
+  { strategy: 'External Lung (GSE31210)', auroc: 0.9006, c_index: 0.883, brier: 0.2151, ece: 0.4356, desc: 'External cohort (n=158, 2 events) — underpowered & miscalibrated' },
 ]
 
 // Real Tri-Zone Clinical Risk Stratification Patient Distribution

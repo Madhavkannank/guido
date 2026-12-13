@@ -92,9 +92,9 @@ export default function Dashboard() {
           subtext="5,259 TCGA + 2,138 External"
         />
         <Stat
-          value="14 + 1 Models"
+          value="13 + 1 Models"
           label="Multi-Model Suite"
-          subtext="14 Specialists + 1 PanCan Master"
+          subtext="13 Specialists + 1 PanCan Master"
         />
         <Stat
           value="70 / 30"
@@ -124,7 +124,7 @@ export default function Dashboard() {
       }}>
         {[
           { id: 'benchmarks', label: 'Consensus & Hospital Benchmarks' },
-          { id: 'specialists', label: '14 Organ Specialist Models' },
+          { id: 'specialists', label: '13 Organ Specialist Models' },
           { id: 'architecture', label: '70/30 Dual-Consensus Engine' },
           { id: 'hallmarks', label: '12 Hallmark Oncology Metagenes' },
         ].map(tab => {
@@ -295,7 +295,7 @@ export default function Dashboard() {
           {/* Corpus Distribution Pie */}
           <div className="dash-card">
             <div className="dash-card-header">
-              <h3 className="dash-card-title">Multi-Consortium Patient Corpus (7,465 Longitudinal Patients)</h3>
+              <h3 className="dash-card-title">Multi-Consortium Patient Corpus (7,397 Artifact Patients)</h3>
               <p className="dash-card-desc">Curated across NIH TCGA PanCanAtlas (33 cohorts), METABRIC breast cancer, and NCBI GEO GSE31210</p>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr', gap: '1.5rem', alignItems: 'center' }}>
@@ -511,7 +511,7 @@ export default function Dashboard() {
                         <td style={{ padding: '10px 12px', color: '#AABAA3', fontWeight: 600 }}>{s.auroc.toFixed(3)}</td>
                         <td style={{ padding: '10px 12px', color: '#C0D5BE', fontWeight: 600 }}>{s.c_index.toFixed(3)}</td>
                         <td style={{ padding: '10px 12px', color: MUTED }}>{s.brier.toFixed(3)}</td>
-                        <td style={{ padding: '10px 12px', color: MUTED }}>{s.ece.toFixed(3)}</td>
+                        <td style={{ padding: '10px 12px', color: MUTED }}>{s.ece != null ? s.ece.toFixed(3) : 'N/A'}</td>
                         <td style={{ padding: '10px 12px', color: isOptimal ? '#AABAA3' : MUTED, fontSize: 11 }}>{s.desc}</td>
                       </tr>
                     )
