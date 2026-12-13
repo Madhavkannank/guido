@@ -520,8 +520,14 @@ async def ui_predict(
 
         try:
             report = run_biomedical_audit_pipeline(audit_input)
+            if isinstance(report, dict):
+                report = {
+                    **report,
+                    "source": report.get("source", "groq_llm"),
+                    "llm_verified": bool(report.get("llm_verified", False)),
+                }
         except Exception as e:
-            # if audit fails, return polished fallback instead of raw error
+            # Return a clearly labeled static fallback instead of masking the failure.
             logger.warning("Audit pipeline error, using fallback: %s", e)
             from src.api.pipeline import _FALLBACK_POSITIVE, _FALLBACK_NEGATIVE
             is_high_risk = (
@@ -529,7 +535,13 @@ async def ui_predict(
                 or prediction.get('label') in ('High Risk', 'Moderate Risk', 'positive')
                 or (prediction.get('prob') is not None and prediction['prob'] >= 0.5)
             )
-            report = _FALLBACK_POSITIVE if is_high_risk else _FALLBACK_NEGATIVE
+            base_report = _FALLBACK_POSITIVE if is_high_risk else _FALLBACK_NEGATIVE
+            report = {
+                **base_report,
+                "source": "static_fallback",
+                "llm_verified": False,
+                "fallback_reason": str(e),
+            }
 
         return {
             'prediction': prediction,
@@ -722,18 +734,41 @@ async def biomedical_audit(request: BiomedicalAuditRequest):
         raise HTTPException(status_code=500, detail=str(exc))
 
 
-@app.get("/evaluations/{project}", tags=["Evaluation"])  # simple file-backed endpoint
+@app.get("/evaluations/{project}", tags=["Evaluation"])
 async def get_evaluation(project: str):
     """Return the saved evaluation JSON for a project (if present).
 
-    Looks for `results/<project>/eval_test.json` and returns its contents.
+    Checks `eval_test.json`, `xgboost_clinical_summary.json`, and
+    `evaluation_clinical.json` under `results/<project>/`. Prevents path
+    traversal and returns a clear 503 if the file is an unmaterialized Git LFS
+    pointer.
     """
     from config.settings import RESULTS_DIR
-    p = Path(RESULTS_DIR) / project / "eval_test.json"
-    if not p.exists():
+    results_root = Path(RESULTS_DIR).resolve()
+    project_dir = (results_root / project).resolve()
+    if results_root not in project_dir.parents:
+        raise HTTPException(status_code=400, detail="Invalid project identifier")
+
+    candidates = [
+        project_dir / "xgboost_clinical_summary.json",
+        project_dir / "evaluation_clinical.json",
+        project_dir / "eval_test.json",
+    ]
+    p = next((c for c in candidates if c.exists()), None)
+    if p is None:
         raise HTTPException(status_code=404, detail=f"Evaluation not found for project {project}")
     try:
-        content = json.loads(p.read_text())
+        raw = p.read_text(encoding="utf-8")
+        if raw.startswith("version https://git-lfs.github.com/spec/v1"):
+            raise HTTPException(
+                status_code=503,
+                detail=f"Evaluation artifact {p.name} is a Git LFS pointer. Run 'git lfs pull' to materialize it.",
+            )
+        content = json.loads(raw)
+        if isinstance(content, dict):
+            content = {**content, "_artifact_file": p.name}
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.exception("Failed to read evaluation JSON")
         raise HTTPException(status_code=500, detail=str(exc))

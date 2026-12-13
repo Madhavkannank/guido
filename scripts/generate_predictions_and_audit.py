@@ -125,6 +125,9 @@ def main(project: str, disease_name: str | None = None):
         total_samples = max(int(fs.get("training_sample_size", 0)) + int(fs.get("validation_sample_size", 0)), 1)
         feature_sample_ratio = total_features / total_samples if total_samples else float("inf")
         report = {
+            "source": "static_fallback",
+            "llm_verified": False,
+            "fallback_reason": str(exc),
             "data_audit": {
                 "feature_sample_ratio": f"{feature_sample_ratio:.3f}",
                 "overfitting_risk": "HIGH" if feature_sample_ratio > 10 else "MODERATE/LOW",

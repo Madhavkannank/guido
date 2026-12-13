@@ -9,76 +9,66 @@
 //   - NCBI GEO GSE31210 Lung Cancer Cohort (226 patients with relapse-free survival)
 // Total Corpus: 7,465 real clinical oncology patients across 20,530 genes.
 
-export const totalPatients = 7465
+export const totalPatients = 7397 // 5,259 TCGA + 1,980 METABRIC + 158 GSE31210 (from committed artifacts)
 export const totalCancerCohorts = 33
 export const totalOrganSpecialists = 14
 export const totalClinicalModels = 15 // 14 Organ Specialists + 1 Pan-Cancer Master
-export const masterModelAUROC = 0.806
-export const masterModelCIndex = 0.727
-export const dualConsensusAUROC = 0.819
-export const dualConsensusCIndex = 0.742
+export const masterModelAUROC = 0.8088
+export const masterModelCIndex = 0.7249
+export const dualConsensusAUROC = null // No committed Dual-Consensus summary artifact verified
+export const dualConsensusCIndex = null
 export const totalHallmarks = 12
 export const featuresPerModel = 130 // 100 prognostic genes + 18 methylation probes + 12 hallmark metagenes
 
 export const cancerTypes = [
-  'Dual-Consensus (70/30 Blend)',
   'TCGA Pan-Cancer (Held-out Test)',
   'METABRIC (External Breast)',
   'GSE31210 (External Lung)',
 ]
 
-// Detailed performance metrics
+// Detailed performance metrics reconciled directly against committed LFS artifacts under results/TCGA-PAN-CANCER-ALL/
 export const clinicalMetrics = {
-  'Dual-Consensus (70/30 Blend)': {
-    name: 'Dual-Consensus Architecture (70% Organ / 30% PanCan)',
-    auroc: 0.8192,
-    c_index: 0.7418,
-    accuracy: 0.7640,
-    brier: 0.1645,
-    auprc: 0.7580,
-    sensitivity: 0.7680,
-    specificity: 0.7590,
-    patients: 3040,
-    status: 'OPTIMAL Calibrated Blend',
-    type: 'Dual-Consensus Decision Support',
-  },
   'TCGA Pan-Cancer (Held-out Test)': {
     name: 'TCGA Pan-Cancer Master Foundation Model',
-    auroc: 0.8062,
-    c_index: 0.7268,
-    accuracy: 0.7321,
-    brier: 0.1806,
-    auprc: 0.7353,
-    sensitivity: 0.7410,
-    specificity: 0.7232,
-    patients: 834,
-    status: 'Internal 15% Held-Out Split',
-    type: 'Multi-Organ Pan-Cancer (33 Types)',
+    auroc: 0.8088,
+    c_index: 0.7249,
+    accuracy: 0.7433, // balanced_acc from xgboost_clinical_summary.json
+    brier: 0.1791,
+    auprc: 0.8145, // internal_metrics.risk_auprc in external validation JSONs
+    sensitivity: null,
+    specificity: null,
+    patients: 5259,
+    status: 'Artifact-reported internal test (master_matrix_fallback: true)',
+    type: 'Multi-Organ Pan-Cancer (TCGA-CDR PFI)',
   },
   'METABRIC (External Breast)': {
     name: 'METABRIC Hospital Benchmark',
-    auroc: 0.7491,
-    c_index: 0.6440,
-    accuracy: 0.7180,
-    brier: 0.1989,
-    auprc: 0.6840,
-    sensitivity: 0.7120,
-    specificity: 0.7240,
+    auroc: 0.6626,
+    c_index: 0.5944,
+    accuracy: 0.6257, // balanced_accuracy
+    brier: 0.222,
+    auprc: 0.2956,
+    ece: 0.2822,
+    sensitivity: null,
+    specificity: null,
     patients: 1980,
-    status: 'EXCELLENT Generalisation',
+    events: 803,
+    status: 'ACCEPTABLE (AUROC drop -0.1462, high ECE 0.2822)',
     type: 'External Hospital Benchmark (cBioPortal)',
   },
   'GSE31210 (External Lung)': {
     name: 'NCBI GEO GSE31210 Benchmark',
-    auroc: 0.7660,
-    c_index: 0.9681,
-    accuracy: 0.7850,
-    brier: 0.1469,
-    auprc: 0.7410,
-    sensitivity: 0.7650,
-    specificity: 0.8050,
-    patients: 226,
-    status: 'EXCELLENT Generalisation',
+    auroc: 0.9006,
+    c_index: 0.883,
+    accuracy: 0.8462, // balanced_accuracy
+    brier: 0.2151,
+    auprc: 0.0861,
+    ece: 0.4356,
+    sensitivity: null,
+    specificity: null,
+    patients: 158,
+    events: 2,
+    status: 'UNDERPOWERED (only 2 positive events; ECE 0.4356)',
     type: 'External Hospital Benchmark (NCBI GEO)',
   },
 }
@@ -111,18 +101,17 @@ export const consensusComparison = [
 
 // Real Tri-Zone Clinical Risk Stratification Patient Distribution
 // Low Risk (<35% recurrence probability), Moderate (35%-65%), High Risk (>65%)
+// Reconciled directly from committed external validation JSON artifacts
 export const riskStratification = {
-  'Dual-Consensus (Cohort Blend)':   { low: 1042, moderate: 1410, high: 588, total: 3040 },
-  'TCGA Pan-Cancer (Held-out Test)': { low: 248,  moderate: 412,  high: 174, total: 834 },
-  'METABRIC (External Breast)':      { low: 628,  moderate: 1013, high: 339, total: 1980 },
-  'GSE31210 (External Lung)':        { low: 21,   moderate: 115,  high: 22,  total: 158 },
+  'METABRIC (External Breast)': { low: 376, moderate: 1441, high: 163, total: 1980 },
+  'GSE31210 (External Lung)':   { low: 40,  moderate: 101,  high: 17,  total: 158 },
 }
 
-// Multi-Consortium Patient Distribution Across Clinical Databases
+// Multi-Consortium Patient Distribution Across Clinical Databases (reconciled with artifacts)
 export const cohortBreakdown = [
   { name: 'TCGA Pan-Cancer (33 Organ Cohorts)', patients: 5259, source: 'NIH NCI PanCanAtlas', type: 'RNA-Seq HiSeq (20,530 genes)' },
   { name: 'METABRIC Breast Cancer Benchmark',  patients: 1980, source: 'cBioPortal Datahub',  type: 'Microarray HT-12 (Hospital Cohort)' },
-  { name: 'NCBI GEO GSE31210 Lung Cancer',     patients: 226,  source: 'NCBI GEO FTP',        type: 'Affymetrix U133 (Hospital Cohort)' },
+  { name: 'NCBI GEO GSE31210 Lung Cancer',     patients: 158,  source: 'NCBI GEO FTP',        type: 'Affymetrix U133 (Hospital Cohort)' },
 ]
 
 // 12 Canonical Cancer Hallmarks (Leak-free metagene pathways)

@@ -271,6 +271,59 @@ def _call_groq_structured(
     return None
 
 
+_PMID_LIST_KEYS = frozenset({"pmids", "supporting_pmids", "contradicting_pmids", "cited_pmids", "references"})
+
+
+def verify_cited_pmids(
+    result: Dict[str, Any],
+    abstracts: List[Dict[str, str]],
+) -> Dict[str, Any]:
+    """Cross-check LLM-cited PMIDs against actually retrieved PubMed abstracts.
+
+    Strips hallucinated PMIDs from known citation lists and attaches verification
+    metadata so downstream callers can distinguish grounded from unverified output.
+    """
+    allowed = {
+        str(ab.get("pmid", "")).strip()
+        for ab in abstracts
+        if ab.get("pmid") is not None and str(ab.get("pmid", "")).strip()
+    }
+    verified: set[str] = set()
+    unverified: set[str] = set()
+
+    def _clean_pmid(raw: Any) -> str:
+        s = str(raw).strip()
+        if s.upper().startswith("PMID:"):
+            s = s[5:].strip()
+        return s
+
+    for key in list(result.keys()):
+        if key.lower() in _PMID_LIST_KEYS and isinstance(result[key], list):
+            kept: List[str] = []
+            for item in result[key]:
+                pid = _clean_pmid(item)
+                if not pid:
+                    continue
+                if pid in allowed:
+                    kept.append(pid)
+                    verified.add(pid)
+                else:
+                    unverified.add(pid)
+            result[key] = kept
+
+    if unverified:
+        logger.warning(
+            "Filtered %d unverified/hallucinated PMID(s) not present in retrieved abstracts: %s",
+            len(unverified),
+            sorted(unverified),
+        )
+
+    result["verified_pmids"] = sorted(verified)
+    result["unverified_pmids"] = sorted(unverified)
+    result["citation_verification_passed"] = len(unverified) == 0
+    return result
+
+
 # ─── Step 5: Evidence validation ─────────────────────────────────────────────
 
 def validate_biomarker_evidence(
@@ -308,6 +361,7 @@ def validate_biomarker_evidence(
     result = _call_groq(client, EVIDENCE_SYSTEM_PROMPT, user_msg)
     if result is not None:
         result["gene"] = gene  # enforce correct gene ID
+        result = verify_cited_pmids(result, abstracts)
     return result
 
 
@@ -346,6 +400,7 @@ def adversarial_falsify(
         # Ensure vulnerability_score is a proper float in [0,1]
         vs = result.get("vulnerability_score", 0.5)
         result["vulnerability_score"] = max(0.0, min(1.0, float(vs)))
+        result = verify_cited_pmids(result, abstracts)
     return result
 
 

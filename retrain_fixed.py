@@ -94,9 +94,42 @@ logging.basicConfig(
 log = logging.getLogger(__name__)
 
 ROOT        = Path(__file__).resolve().parent
-XENA_DIR    = ROOT / "data" / "raw" / "xena"
-MODELS_DIR  = ROOT / "models_artifacts"
-RESULTS_DIR = ROOT / "results"
+XENA_DIR    = Path(os.getenv("GUIDO_XENA_DIR", str(ROOT / "data" / "raw" / "xena")))
+MODELS_DIR  = Path(os.getenv("GUIDO_MODELS_DIR", str(ROOT / "models_artifacts")))
+RESULTS_DIR = Path(os.getenv("GUIDO_RESULTS_DIR", str(ROOT / "results")))
+
+
+def resolve_compute_device(requested: str = "auto") -> str:
+    """Resolve training device ('cuda' or 'cpu') cleanly for local or Kaggle GPU runs."""
+    req = (requested or "auto").strip().lower()
+    if req == "cpu":
+        return "cpu"
+    cuda_available = False
+    if TORCH_AVAILABLE:
+        try:
+            import torch
+            cuda_available = bool(torch.cuda.is_available())
+        except Exception:
+            cuda_available = False
+    if not cuda_available:
+        import shutil, subprocess
+        if shutil.which("nvidia-smi"):
+            try:
+                proc = subprocess.run(
+                    ["nvidia-smi", "-L"],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    timeout=5,
+                    check=False,
+                )
+                cuda_available = proc.returncode == 0 and bool(proc.stdout.strip())
+            except Exception:
+                cuda_available = False
+    if req == "cuda":
+        if not cuda_available:
+            raise RuntimeError("Requested --device cuda, but no CUDA GPU was detected.")
+        return "cuda"
+    return "cuda" if cuda_available else "cpu"
 
 # All 33 official TCGA cohorts
 ALL_TCGA_COHORTS = [
@@ -1043,6 +1076,7 @@ def train_strong_risk_model(
     include_methylation: bool = False,
     max_meth_probes: int = 100,
     endpoint: str = "PFI",
+    device: str = "auto",
 ) -> Dict[str, Any]:
     endpoint = endpoint.strip().upper()
     if endpoint not in ("PFI", "OS"):
@@ -1149,14 +1183,7 @@ def train_strong_risk_model(
     xgb_estimators = max(180, epochs * 4)
     elastic_iter = max(4000, epochs * 80)
     xgb_lr = 0.025 if epochs >= 80 else 0.03
-    xgb_device = "cpu"
-    if TORCH_AVAILABLE:
-        try:
-            import torch
-            if torch.cuda.is_available():
-                xgb_device = "cuda"
-        except Exception:
-            pass
+    xgb_device = resolve_compute_device(device)
 
     log.info(
         "  Configuring Stacking Ensemble (ElasticNet [%d passes] + XGBoost [%d boosting rounds, lr=%.3f, device=%s] + ExtraTrees)...",
@@ -1175,9 +1202,8 @@ def train_strong_risk_model(
         "random_state": seed,
         "verbosity": 0,
         "tree_method": "hist",
+        "device": xgb_device,
     }
-    if xgb_device == "cuda":
-        xgb_kwargs["device"] = "cuda"
 
     base_models = [
         ("elasticnet", LogisticRegression(
@@ -1189,9 +1215,9 @@ def train_strong_risk_model(
         )),
     ]
     if TORCH_AVAILABLE:
-        log.info("  Integrating PyTorch DeepSurv Multi-Epoch Neural Network (%d epochs, AdamW + CosineAnnealing)...", epochs)
+        log.info("  Integrating PyTorch Risk MLP Classifier (%d epochs, AdamW + CosineAnnealing, device=%s)...", epochs, xgb_device)
         base_models.append(
-            ("pytorch_deepsurv", PyTorchDeepSurvClassifier(
+            ("pytorch_risk_mlp", PyTorchDeepSurvClassifier(
                 hidden_dim=128, epochs=epochs, lr=1e-3, random_state=seed
             ))
         )
@@ -1211,17 +1237,29 @@ def train_strong_risk_model(
     test_probs = ensemble.predict_proba(X_te_sc)[:, 1]
     test_preds = (test_probs >= 0.50).astype(int)
 
-    test_auroc = round(float(roc_auc_score(y_te, test_probs)), 4)
-    test_auprc = round(float(average_precision_score(y_te, test_probs)), 4)
+    if len(np.unique(y_te)) < 2:
+        log.warning("  Test split contains only one class; AUROC/AUPRC cannot be computed.")
+        test_auroc = None
+        test_auprc = None
+    else:
+        test_auroc = round(float(roc_auc_score(y_te, test_probs)), 4)
+        test_auprc = round(float(average_precision_score(y_te, test_probs)), 4)
     test_c_idx = compute_c_index(t_te, e_te, test_probs)
     test_bal_acc = round(float(balanced_accuracy_score(y_te, test_preds)), 4)
     test_brier = round(float(brier_score_loss(y_te, test_probs)), 4)
 
+    from src.validation.diagnostics import diagnose_predictions
+    test_diagnostics = diagnose_predictions(y_te, test_probs, test_preds, threshold=0.50)
+
     log.info("  [TEST EVALUATION RESULTS - TCGA-%s]", cohort_name)
-    log.info("    * %s AUROC : %.4f (Discrimination power)", time_horizon_str, test_auroc)
+    log.info("    * %s AUROC : %s (Discrimination power)", time_horizon_str, f"{test_auroc:.4f}" if test_auroc is not None else "N/A")
     log.info("    * Harrell's C-Index : %.4f (Survival concordance)", test_c_idx)
     log.info("    * Balanced Accuracy : %.4f", test_bal_acc)
     log.info("    * Brier Score       : %.4f (Calibration error)", test_brier)
+    cm = test_diagnostics["confusion_matrix"]
+    log.info("    * Confusion Matrix  : TP=%d TN=%d FP=%d FN=%d", cm["tp"], cm["tn"], cm["fp"], cm["fn"])
+    for diag_warn in test_diagnostics["warnings"]:
+        log.warning("    ! DIAGNOSTIC WARNING: %s", diag_warn)
 
     # 9. Extract Tree Feature Importances
     xgb_est = ensemble.named_estimators_["xgboost"]
@@ -1255,6 +1293,7 @@ def train_strong_risk_model(
             "balanced_accuracy": test_bal_acc,
             "brier_score"      : test_brier,
         },
+        "test_diagnostics"  : test_diagnostics,
         "metadata": {
             "cohort_name"  : cohort_name,
             "horizon_days" : horizon_days,
@@ -1265,6 +1304,7 @@ def train_strong_risk_model(
             "architecture" : "StackingEnsemble(ElasticNet + XGBoost + ExtraTrees)",
             "endpoint"     : f"TCGA-CDR {endpoint}",
             "ipcw_weighted": True,
+            "device"       : xgb_device,
             "data_provenance": provenance["data_provenance"],
             "master_matrix_fallback": provenance["master_matrix_fallback"],
             "master_fallback_reason": provenance["master_fallback_reason"],
@@ -1298,6 +1338,7 @@ def train_strong_risk_model(
         "test_c_index"     : test_c_idx,
         "test_balanced_acc": test_bal_acc,
         "test_brier_score" : test_brier,
+        "test_diagnostics" : test_diagnostics,
         "top_10_biomarkers": list(top_biomarkers.items())[:10],
     }
     with open(result_dir / "xgboost_clinical_summary.json", "w") as f:
@@ -1313,11 +1354,12 @@ def main():
     parser.add_argument("--horizon", type=int, default=RISK_HORIZON_DAYS, help="Landmark recurrence horizon in days (e.g. 365, 1095, 1825)")
     parser.add_argument("--n-genes", type=int, default=DEFAULT_N_GENES, help="Number of individual genes")
     parser.add_argument("--endpoint", type=str, default="PFI", choices=["PFI", "OS"], help="Standardized TCGA-CDR survival endpoint: 'PFI' or 'OS'")
-    parser.add_argument("--no-batch-norm", action="store_true", help="Disable batch normalization for pan-organ cohorts")
+    parser.add_argument("--batch-norm", action="store_true", help="Enable experimental pre-split cohort batch normalization (off by default to prevent train/test leakage)")
     parser.add_argument("--include-external", action="store_true", help="Include external independent cohorts (METABRIC, GSE31210) in training")
     parser.add_argument("--methylation", action="store_true", help="Enable multi-omics integration: incorporate HumanMethylation450 epigenetic CpG arrays")
     parser.add_argument("--max-meth-probes", type=int, default=100, help="Maximum number of top-variance methylation CpG probes to extract (default: 100)")
     parser.add_argument("--seed", type=int, default=DEFAULT_RANDOM_SEED, help="Random seed")
+    parser.add_argument("--device", type=str, default="auto", choices=["auto", "cuda", "cpu"], help="Compute device for XGBoost/PyTorch (default: auto)")
     args = parser.parse_args()
 
     expanded_cohorts = []
@@ -1355,11 +1397,12 @@ def main():
                 n_indiv_genes=args.n_genes,
                 horizon_days=args.horizon,
                 epochs=args.epochs,
-                normalize_batches=not args.no_batch_norm,
+                normalize_batches=args.batch_norm,
                 include_external=args.include_external,
                 include_methylation=args.methylation,
                 max_meth_probes=args.max_meth_probes,
                 endpoint=args.endpoint,
+                device=args.device,
                 seed=args.seed,
             )
         except Exception as e:

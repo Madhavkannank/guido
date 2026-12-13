@@ -67,28 +67,29 @@ function Stat({ value, label, subtext, highlight }) {
 
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState('benchmarks')
-  const [selectedCohort, setSelectedCohort] = useState('Dual-Consensus (70/30 Blend)')
+  const [selectedCohort, setSelectedCohort] = useState(cancerTypes[0])
   const [hoveredPieIdx, setHoveredPieIdx] = useState(null)
 
-  const selectedMetrics = clinicalMetrics[selectedCohort] || clinicalMetrics['Dual-Consensus (70/30 Blend)']
+  const selectedMetrics = clinicalMetrics[selectedCohort] || clinicalMetrics[cancerTypes[0]]
 
   const radarData = [
     { metric: 'AUROC', value: selectedMetrics.auroc },
     { metric: 'C-Index', value: selectedMetrics.c_index },
-    { metric: 'Accuracy', value: selectedMetrics.accuracy },
-    { metric: 'Calibration', value: +(1.0 - (selectedMetrics.brier || 0.2)).toFixed(3) },
-    { metric: 'Sensitivity', value: selectedMetrics.sensitivity },
-    { metric: 'Specificity', value: selectedMetrics.specificity },
+    { metric: 'Bal. Acc', value: selectedMetrics.accuracy },
+    { metric: 'Calibration', value: +(1.0 - (selectedMetrics.brier ?? 0.2)).toFixed(3) },
+    { metric: 'AUPRC', value: selectedMetrics.auprc },
+    ...(selectedMetrics.sensitivity != null ? [{ metric: 'Sensitivity', value: selectedMetrics.sensitivity }] : []),
+    ...(selectedMetrics.specificity != null ? [{ metric: 'Specificity', value: selectedMetrics.specificity }] : []),
   ]
 
   return (
     <section className="dashboard">
-      {/* Real Clinical Stats row */}
+      {/* Real Clinical Stats row (reconciled to committed artifacts) */}
       <div className="dash-stats-row" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
         <Stat
           value={totalPatients.toLocaleString()}
-          label="Total Real Patients"
-          subtext="5,259 TCGA + 2,206 External"
+          label="Total Artifact Patients"
+          subtext="5,259 TCGA + 2,138 External"
         />
         <Stat
           value="14 + 1 Models"
@@ -102,14 +103,14 @@ export default function Dashboard() {
           highlight
         />
         <Stat
-          value={dualConsensusAUROC.toFixed(3)}
-          label="Consensus AUROC"
-          subtext="Held-out multi-cohort blend"
+          value={masterModelAUROC != null ? masterModelAUROC.toFixed(4) : 'N/A'}
+          label="PanCan Internal AUROC"
+          subtext="TCGA-CDR PFI artifact"
         />
         <Stat
-          value={dualConsensusCIndex.toFixed(3)}
+          value={masterModelCIndex != null ? masterModelCIndex.toFixed(4) : 'N/A'}
           label="Harrell's C-Index"
-          subtext="Longitudinal concordance"
+          subtext="Internal test concordance"
         />
       </div>
 
@@ -166,13 +167,13 @@ export default function Dashboard() {
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <span style={{ padding: '4px 10px', borderRadius: 6, fontSize: 11, background: 'rgba(90,106,83,0.25)', color: '#AABAA3', border: '1px solid rgba(90,106,83,0.4)' }}>
-                    Dual-Consensus AUROC: 0.819
+                    PanCan AUROC: {clinicalMetrics['TCGA Pan-Cancer (Held-out Test)'].auroc.toFixed(4)}
                   </span>
                   <span style={{ padding: '4px 10px', borderRadius: 6, fontSize: 11, background: 'rgba(122,154,120,0.25)', color: '#C0D5BE', border: '1px solid rgba(122,154,120,0.4)' }}>
-                    METABRIC: AUROC 0.749 (N=1,980)
+                    METABRIC: AUROC {clinicalMetrics['METABRIC (External Breast)'].auroc.toFixed(4)} (N={clinicalMetrics['METABRIC (External Breast)'].patients.toLocaleString()})
                   </span>
                   <span style={{ padding: '4px 10px', borderRadius: 6, fontSize: 11, background: 'rgba(201,158,82,0.25)', color: '#E8CA8B', border: '1px solid rgba(201,158,82,0.4)' }}>
-                    GEO GSE31210: C-Index 0.968 (N=226)
+                    GEO GSE31210: C-Index {clinicalMetrics['GSE31210 (External Lung)'].c_index.toFixed(3)} (N={clinicalMetrics['GSE31210 (External Lung)'].patients}, 2 events)
                   </span>
                 </div>
               </div>
